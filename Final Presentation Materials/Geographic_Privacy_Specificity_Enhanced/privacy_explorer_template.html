@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>K–12 Privacy Explorer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font: 16px system-ui; color: #002b55; margin: 0; background: #f5f8fc; }
+    main { max-width: 1200px; margin: auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.5rem, 4vw, 2rem); }
+    h2 { margin-top: 0; }
+    section { background: white; padding: 20px; border: 1px solid #d5e0eb; border-radius: 10px; margin: 16px 0; }
+    .controls { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 20px; }
+    label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+    select { width: 100%; min-width: 0; min-height: 44px; padding: 9px; font: inherit; color: inherit; }
+    .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+    .map-panel { min-width: 0; }
+    svg { display: block; width: 100%; height: auto; }
+    path { cursor: pointer; }
+    #sHI { stroke: #002b55; stroke-width: .18; }
+    path:hover, path:focus { stroke: #d49b00; stroke-width: .5; outline: none; }
+    path[aria-current="true"] { stroke: #d49b00; stroke-width: .5; }
+    .back-to-map { display: none; }
+    .legend-gradient { height: 12px; background: linear-gradient(to right,#e8f2fa,#a5c9e4,#4c8cbf,#002b55); }
+    .legend-scale { display: flex; justify-content: space-between; margin-top: 4px; }
+    .hint, footer { font-size: .875rem; line-height: 1.5; color: #42566b; }
+    #small { display: flex; flex-wrap: wrap; gap: 6px; }
+    button { cursor: pointer; color: #002b55; background: white; border: 1px solid #b7c8da; min-width: 44px; min-height: 44px; padding: 8px; border-radius: 4px; font: inherit; }
+    button:focus-visible, select:focus-visible { outline: 3px solid #d49b00; outline-offset: 2px; }
+    .state-detail { background: #f5f8fc; border-radius: 8px; padding: 16px; }
+    .selected-value { font-size: 2rem; font-weight: bold; margin: 8px 0; }
+    .detail-metric { color: #42566b; margin-bottom: 8px; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    td, th { padding: 10px 7px; border-bottom: 1px solid #ddd; text-align: left; overflow-wrap: anywhere; }
+    td:not(:first-child) { font-variant-numeric: tabular-nums; }
+    .column-sort { width: 100%; margin: 0; text-align: left; font-weight: 600; }
+    #policySources { border-top: 1px solid #d5e0eb; margin-top: 18px; padding-top: 8px; }
+    #sourceList { max-height: 420px; overflow-y: auto; }
+    #sourceList article { border-bottom: 1px solid #d5e0eb; padding: 12px 0; overflow-wrap: anywhere; }
+    #sourceList a { color: #125a91; font-weight: 600; }
+    #sourceList small { display: block; margin-top: 5px; color: #42576c; }
+    #sourceCount { font-size: 14px; color: #42576c; }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .state-detail { margin-top: 4px; }
+      .back-to-map { display: inline-block; }
+    }
+    @media (max-width: 550px) {
+      main { padding: 12px; }
+      section { padding: 12px; }
+      .controls { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .grid { gap: 16px; }
+      th, td { padding: 10px 4px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>K–12 AI Privacy Explorer</h1>
+  <p>184 reviewed documents · 49 of 51 jurisdictions · 29 tracked PII categories</p>
+  <section aria-label="Explore privacy metrics">
+    <div class="controls">
+      <label>Metric <select id="metric" aria-describedby="metric-explanation">
+        <option value="pct_categories_named">PII specificity (%)</option>
+        <option value="mean_named_categories">Average categories named</option>
+        <option value="pct_docs_naming_any_pii">Documents naming any PII (%)</option>
+      </select></label>
+      <label>State <select id="state"></select></label>
+    </div>
+    <p id="metric-explanation" class="hint" aria-live="polite"></p>
+    <details>
+      <summary>What do the three metrics mean?</summary>
+      <ul>
+        <li><strong>PII specificity (%):</strong> The average number of personal-information categories named per reviewed document, divided by the 29 tracked categories and multiplied by 100. For example, an average of 2.9 categories gives 10% specificity.</li>
+        <li><strong>Average categories named:</strong> The average number of the 29 tracked personal-information categories explicitly named in each reviewed document. For example, 3 means documents name three categories on average, not that every document names the same three.</li>
+        <li><strong>Documents naming any PII (%):</strong> The percentage of reviewed documents that name at least one tracked personal-information category. For example, 50% means half of the reviewed documents name one or more categories.</li>
+      </ul>
+      <p class="hint">PII means personally identifiable information; tracked categories include names, education records, and health information. Here, the coding also includes information described as sensitive or confidential. State and district documents are grouped by state. These measures describe explicit category naming in selected privacy excerpts, not legal definitions, protection strength, or how much information tools collect. A general “protect personal information” statement can name no specific category. N/A means no usable excerpt; 0 means reviewed excerpts named no tracked category.</p>
+    </details>
+    <div class="grid">
+      <div class="map-panel">
+        <p class="hint">Tap or click a state to view its details. On smaller screens, the page moves to the selected state's details.</p>
+        <svg viewBox="2 5 80 74" aria-label="United States privacy metrics map">
+          PATHS LABELS
+          <polyline points="51.5,73 55,71 56,71" fill="none" stroke="#42566b" stroke-width=".12" pointer-events="none"/>
+          <text x="57" y="74" text-anchor="start" font-size=".9" fill="#42566b" pointer-events="none">Enlarged inset</text>
+        </svg>
+        <div class="legend-gradient"></div>
+        <div class="legend-scale"><span>0</span><span id="max"></span></div>
+        <p class="hint">Gray = N/A (no usable excerpt). Gold outline = Georgia. Hawaii is enlarged for visibility.</p>
+        <p class="hint">Small jurisdictions (also available in the State selector):</p>
+        <div id="small"></div>
+        <p class="hint">Map values are rounded to one decimal. On small screens, use the State selector for exact values and states without a visible label.</p>
+      </div>
+      <div class="state-detail" aria-live="polite">
+        <h2 id="name"></h2>
+        <div class="detail-metric" id="selected-metric"></div>
+        <div id="detail"></div>
+        <p class="hint">Tap, click, hover, or select a jurisdiction to explore.</p>
+        <button type="button" class="back-to-map">Back to map</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2>All jurisdictions</h2>
+    <p class="hint">Select a column heading to sort; select it again to reverse the order. N/A metric values appear last.</p>
+    <div class="table-scroll">
+      <table><thead><tr>
+        <th scope="col" aria-sort="ascending"><button type="button" class="column-sort" data-sort="state">State <span class="sort-arrow">↑</span></button></th>
+        <th scope="col" aria-sort="none"><button type="button" class="column-sort" data-sort="reviewed_n">Reviewed documents <span class="sort-arrow">↕</span></button></th>
+        <th scope="col" aria-sort="none"><button type="button" class="column-sort" data-sort="metric"><span id="metrichead">Value</span> <span class="sort-arrow">↕</span></button></th>
+      </tr></thead><tbody id="table"></tbody></table>
+    </div>
+  </section>
+  <footer>Source: AIDataLab-Fall2026 / PII and AI Tools. State and district documents combined. Specificity is not protection strength; sample sizes vary.</footer>
+</main>
+<script>
+const D = DATA, P = PALETTE;
+const m = document.querySelector('#metric'), s = document.querySelector('#state');
+const maxes = {pct_categories_named: 35, mean_named_categories: 10, pct_docs_naming_any_pii: 100};
+const format = (r, k, digits = 2) => +r.reviewed_n === 0 ? 'N/A' :
+  Number(r[k]).toFixed(digits) + (k.startsWith('pct') ? '%' : '');
+const metricName = () => m.options[m.selectedIndex].text;
+const metricDescriptions = {
+  pct_categories_named: 'PII specificity: average categories named ÷ 29 × 100. This measures how many of the tracked personal-information categories the excerpts explicitly name on average—not privacy protection strength.',
+  mean_named_categories: 'Average categories named: the average number of the 29 tracked personal-information categories explicitly named per reviewed document.',
+  pct_docs_naming_any_pii: 'Documents naming any PII: reviewed documents naming at least one tracked personal-information category ÷ all reviewed documents in that state × 100. A general mention of PII alone does not count.'
+};
+let sortColumn = 'state', sortDirection = 1;
+for (const [a, r] of Object.entries(D)) s.add(new Option(r.state, a));
+
+function renderTable() {
+  const k = m.value;
+  const rows = Object.values(D).sort((a, b) => {
+    if (sortColumn === 'state') return sortDirection * a.state.localeCompare(b.state);
+    if (sortColumn === 'metric') {
+      const missingA = +a.reviewed_n === 0, missingB = +b.reviewed_n === 0;
+      if (missingA !== missingB) return missingA ? 1 : -1;
+    }
+    const field = sortColumn === 'metric' ? k : 'reviewed_n';
+    return sortDirection * (Number(a[field]) - Number(b[field])) || a.state.localeCompare(b.state);
+  });
+  document.querySelector('#table').innerHTML = rows.map(r =>
+    '<tr><td>' + r.state + '</td><td>' + r.reviewed_n + '</td><td>' + format(r, k) + '</td></tr>').join('');
+  for (const button of document.querySelectorAll('.column-sort')) {
+    const active = button.dataset.sort === sortColumn;
+    button.closest('th').setAttribute('aria-sort', active ? (sortDirection === 1 ? 'ascending' : 'descending') : 'none');
+    button.querySelector('.sort-arrow').textContent = active ? (sortDirection === 1 ? '↑' : '↓') : '↕';
+  }
+}
+
+function show(a) {
+  s.value = a;
+  for (const path of document.querySelectorAll('svg path')) {
+    path.setAttribute('aria-current', path.dataset.code === a ? 'true' : 'false');
+  }
+  const r = D[a];
+  document.querySelector('#name').textContent = r.state;
+  document.querySelector('#selected-metric').textContent = metricName();
+  document.querySelector('#detail').innerHTML =
+    '<p class="selected-value">' + format(r, m.value) + '</p><p>Reviewed: ' + r.reviewed_n + ' / ' + r.inventory_n +
+    '</p><p>Average categories: ' + format(r, 'mean_named_categories') + ' / 29</p><p>Specificity: ' +
+    format(r, 'pct_categories_named') + '</p><p>Documents naming any PII: ' +
+    format(r, 'pct_docs_naming_any_pii') + '</p><p>Excluded: ' + r.excluded_n + '</p>';
+}
+
+function selectState(a) {
+  show(a);
+  if (matchMedia('(max-width: 900px)').matches) {
+    document.querySelector('.state-detail').scrollIntoView({block: 'start'});
+  }
+}
+
+function fitLabel(label, path, fill) {
+  label.removeAttribute('display');
+  const code = label.querySelector('.state-code'), value = label.querySelector('.state-value');
+  const anchors = [
+    [Number(label.getAttribute('x')), Number(label.getAttribute('y'))],
+    [Number(label.dataset.fallbackX), Number(label.dataset.fallbackY)]
+  ];
+  for (const [x, y] of anchors) {
+    for (let size = 1.05; size >= .65; size -= .05) {
+      label.setAttribute('font-size', size);
+      code.setAttribute('x', x);
+      value.setAttribute('x', x);
+      code.setAttribute('y', y - size * .35);
+      value.setAttribute('y', y + size * .8);
+      // Center the actual two-line text bounds, not the font baseline.
+      let box = label.getBBox();
+      const offsetX = x - (box.x + box.width / 2);
+      const offsetY = y - (box.y + box.height / 2);
+      code.setAttribute('x', x + offsetX);
+      value.setAttribute('x', x + offsetX);
+      code.setAttribute('y', Number(code.getAttribute('y')) + offsetY);
+      value.setAttribute('y', Number(value.getAttribute('y')) + offsetY);
+      box = label.getBBox();
+      const pad = .12;
+      let fits = true;
+      for (let i = 0; i <= 8 && fits; i++) {
+        for (let j = 0; j <= 6 && fits; j++) {
+          fits = path.isPointInFill(new DOMPoint(
+            box.x - pad + (box.width + pad * 2) * i / 8,
+            box.y - pad + (box.height + pad * 2) * j / 6));
+        }
+      }
+      if (fits) {
+        label.setAttribute('fill', fill);
+        return;
+      }
+    }
+  }
+  label.setAttribute('display', 'none');
+}
+
+function update() {
+  const k = m.value, max = maxes[k];
+  document.querySelector('#max').textContent = max + (k.startsWith('pct') ? '%' : '');
+  document.querySelector('#metrichead').textContent = metricName();
+  document.querySelector('#metric-explanation').textContent = metricDescriptions[k];
+  for (const [a, r] of Object.entries(D)) {
+    const v = +r[k], path = document.querySelector('#s' + a), label = document.querySelector('#l' + a);
+    const color = +r.reviewed_n === 0 ? '#aeb8c4' : P[Math.min(255, Math.round(v / max * 255))];
+    path.setAttribute('fill', color);
+    if (label) {
+      label.querySelector('.state-value').textContent = format(r, k, 1);
+      const channels = color.slice(1).match(/../g).map(c => {
+        const n = parseInt(c, 16) / 255;
+        return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+      });
+      const luminance = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+      if (a !== 'HI') fitLabel(label, path, luminance < .22 ? 'white' : '#002b55');
+    }
+    path.setAttribute('aria-label', r.state + ' ' + format(r, k));
+    path.querySelector('title').textContent = r.state + ': ' + format(r, k);
+  }
+  renderTable();
+  show(s.value);
+}
+for (const path of document.querySelectorAll('svg path')) {
+  path.append(document.createElementNS('http://www.w3.org/2000/svg', 'title'));
+  path.addEventListener('click', () => selectState(path.dataset.code));
+  path.addEventListener('mouseenter', () => show(path.dataset.code));
+  path.addEventListener('focus', () => show(path.dataset.code));
+  path.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      selectState(path.dataset.code);
+    }
+  });
+}
+for (const a of SMALL) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = a;
+  button.setAttribute('aria-label', D[a].state);
+  button.onclick = () => selectState(a);
+  document.querySelector('#small').append(button);
+}
+m.onchange = update;
+for (const button of document.querySelectorAll('.column-sort')) {
+  button.onclick = () => {
+    if (sortColumn === button.dataset.sort) sortDirection *= -1;
+    else {
+      sortColumn = button.dataset.sort;
+      sortDirection = 1;
+    }
+    renderTable();
+  };
+}
+s.onchange = () => selectState(s.value);
+document.querySelector('.back-to-map').onclick = () =>
+  document.querySelector('.map-panel').scrollIntoView({block: 'start'});
+s.value = 'GA';
+update();
+</script>
+</body>
+</html>

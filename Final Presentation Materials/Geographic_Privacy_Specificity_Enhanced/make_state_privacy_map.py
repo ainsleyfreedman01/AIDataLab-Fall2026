@@ -1,5 +1,5 @@
 from pathlib import Path
-import csv,json,html
+import csv,json,html,re
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.patches import Polygon,Rectangle
@@ -7,6 +7,7 @@ from matplotlib.colors import LinearSegmentedColormap,Normalize,to_hex
 from matplotlib.cm import ScalarMappable
 from matplotlib.backends.backend_pdf import PdfPages
 from shapely.geometry import Polygon as SP
+from shapely.ops import polylabel
 P=Path(__file__).parent
 rows=list(csv.DictReader((P/'state_privacy_percentages.csv').open())); shapes=json.loads((P/'state_shapes.json').read_text()); D={r['code']:r for r in rows}
 navy='#002B55'; gold='#D49B00'; gray='#AEB8C4'; cmap=LinearSegmentedColormap.from_list('emory',['#E8F2FA','#A5C9E4','#4C8CBF','#002B55'])
@@ -34,18 +35,77 @@ def draw(k,title,maxv):
     cax=fig.add_axes([.08,.135,.49,.025]); cb=fig.colorbar(ScalarMappable(norm=Normalize(0,maxv),cmap=cmap),cax=cax,orientation='horizontal'); cb.outline.set_visible(False); cb.ax.tick_params(labelsize=10); fig.add_artist(Rectangle((.60,.135),.018,.025,transform=fig.transFigure,facecolor=gray)); fig.text(.625,.139,'NA',fontsize=10,color=navy)
     fig.text(.04,.08,'NA = no usable excerpt (Kansas, Nebraska); 0 = reviewed but no tracked category named. Gold outline = Georgia.',fontsize=11,color=navy); fig.text(.04,.045,'Source: AIDataLab-Fall2026, pii_and_tools_by_document.csv. Unequal sample sizes; specificity is not a measure of privacy protection strength.',fontsize=10,color='#42566b'); return fig
 
-def interactive():
+def interactive(output_name='us_privacy_specificity_interactive.html'):
+    target=P/output_name
+    policy_docs=None
+    data_rows=D
+    if output_name != 'us_privacy_specificity_interactive.html':
+        previous=target.read_text()
+        decoder=json.JSONDecoder()
+        policy_docs=decoder.raw_decode(previous[re.search(r'const policyDocs\s*=\s*',previous).end():])[0]
+        data_rows=decoder.raw_decode(previous[re.search(r'const D\s*=\s*',previous).end():])[0]
+    map_shapes=dict(shapes)
+    # Enlarge Hawaii's inset without changing the bundled geographic data.
+    map_shapes['HI']=[([45+(x-50.185)*3 for x in xs],
+                      [12+(y-10.317)*3 for y in ys]) for xs,ys in shapes['HI']]
     paths=[]
-    for ab,parts in shapes.items():
+    for ab,parts in map_shapes.items():
         d=' '.join('M '+' L '.join(f'{x:.3f},{82-y:.3f}' for x,y in zip(xs,ys))+' Z' for xs,ys in parts if len(xs)>2); paths.append(f'<path id="s{ab}" data-code="{ab}" tabindex="0" d="{d}" stroke="{gold if ab=="GA" else "white"}" stroke-width="{.24 if ab=="GA" else .10}"/>')
     labels=[]
-    for ab in shapes:
+    for ab in map_shapes:
         if ab in small: continue
-        x,y=center(ab); labels.append(f'<text x="{x}" y="{82-y}" id="l{ab}" text-anchor="middle" font-size="1.15" font-weight="bold" pointer-events="none">{ab}</text>')
-    data=json.dumps(D); pal=json.dumps([to_hex(cmap(i/255)) for i in range(256)])
-    page='''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>K–12 Privacy Explorer</title><style>body{font:16px system-ui;color:#002b55;margin:0;background:#f5f8fc}main{max-width:1200px;margin:auto;padding:24px}h1{margin-bottom:8px}section{background:white;padding:20px;border:1px solid #d5e0eb;border-radius:10px;margin:16px 0}.grid{display:grid;grid-template-columns:2fr 1fr;gap:20px}svg{width:100%;height:auto}path{cursor:pointer}path:hover,path:focus{stroke:#d49b00;stroke-width:.5;outline:none}select{padding:9px;font:inherit;max-width:100%}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left}button{cursor:pointer;color:#002b55;background:white;border:1px solid #b7c8da;padding:6px;margin:2px;border-radius:4px}@media(max-width:750px){.grid{grid-template-columns:1fr}main{padding:12px}}</style><main><h1>K–12 AI Privacy Explorer</h1><p>184 reviewed documents · 49 of 51 jurisdictions · 29 tracked PII categories</p><section><label>Metric <select id="metric"><option value="pct_categories_named">PII specificity (%)</option><option value="mean_named_categories">Average categories named</option><option value="pct_docs_naming_any_pii">Documents naming any PII (%)</option></select></label> <label>State <select id="state"></select></label><div class="grid"><div><svg viewBox="0 0 86 82">PATHS LABELS</svg><div style="height:12px;background:linear-gradient(to right,#e8f2fa,#a5c9e4,#4c8cbf,#002b55)"></div><p>0 <span id="max" style="float:right"></span></p><p>Gray = no usable excerpt. Gold = Georgia.</p><div id="small"></div></div><div><h2 id="name"></h2><div id="detail" aria-live="polite"></div><p>Click, hover, or select a jurisdiction to explore.</p></div></div></section><section><h2>All jurisdictions</h2><table><thead><tr><th>State</th><th>Reviewed n</th><th id="metrichead">Value</th></tr></thead><tbody id="table"></tbody></table></section><p>Source: AIDataLab-Fall2026 / PII and AI Tools. State and district documents combined. Specificity is not protection strength; sample sizes vary.</p></main><script>const D=DATA,P=PALETTE;const m=document.querySelector('#metric'),s=document.querySelector('#state');const maxes={pct_categories_named:35,mean_named_categories:10,pct_docs_naming_any_pii:100};const format=(r,k)=>+r.reviewed_n===0?'NA':Number(r[k]).toFixed(2)+(k.startsWith('pct')?'%':'');for(const [a,r] of Object.entries(D)){s.add(new Option(r.state,a));}function show(a){s.value=a;let r=D[a];document.querySelector('#name').textContent=r.state;document.querySelector('#detail').innerHTML='<h1>'+format(r,m.value)+'</h1><p>Reviewed: '+r.reviewed_n+' / '+r.inventory_n+'</p><p>Average categories: '+format(r,'mean_named_categories')+' / 29</p><p>Specificity: '+format(r,'pct_categories_named')+'</p><p>Documents naming any PII: '+format(r,'pct_docs_naming_any_pii')+'</p><p>Excluded: '+r.excluded_n+'</p>';}function update(){let k=m.value,max=maxes[k];document.querySelector('#max').textContent=max+(k.startsWith('pct')?'%':'');document.querySelector('#metrichead').textContent=m.options[m.selectedIndex].text;for(let [a,r] of Object.entries(D)){let v=+r[k],p=document.querySelector('#s'+a),l=document.querySelector('#l'+a);p.setAttribute('fill',+r.reviewed_n===0?'#aeb8c4':P[Math.min(255,Math.round(v/max*255))]);if(l){l.setAttribute('fill',v/max>.52?'white':'#002b55');l.textContent=a+' '+format(r,k);l.setAttribute('font-size','0.94');}p.setAttribute('aria-label',r.state+' '+format(r,k));}document.querySelector('#table').innerHTML=Object.entries(D).map(([a,r])=>'<tr><td>'+r.state+'</td><td>'+r.reviewed_n+'</td><td>'+format(r,k)+'</td></tr>').join('');show(s.value);}for(let p of document.querySelectorAll('path')){p.addEventListener('click',()=>show(p.dataset.code));p.addEventListener('mouseenter',()=>show(p.dataset.code));p.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')show(p.dataset.code);});}for(let a of SMALL){let b=document.createElement('button');b.textContent=a;b.onclick=()=>show(a);document.querySelector('#small').append(b);}m.onchange=update;s.onchange=()=>show(s.value);s.value='GA';update();</script></html>'''
+        if ab == 'HI':
+            labels.append('<text x="57" y="70" id="lHI" text-anchor="start" font-size="1.4" font-weight="bold" fill="#002b55" pointer-events="none"><tspan x="57" y="70" class="state-code">Hawaii</tspan><tspan x="57" y="72" class="state-value"></tspan></text>')
+            continue
+        polygon=max((SP(list(zip(x,y))) for x,y in map_shapes[ab] if len(x)>3),key=lambda p:p.area)
+        point=polygon.centroid
+        if not polygon.contains(point):
+            point=polylabel(polygon,tolerance=.05)
+        fallback=polylabel(polygon,tolerance=.05)
+        x,y=point.x,82-point.y
+        labels.append(f'<text x="{x}" y="{y}" data-fallback-x="{fallback.x}" data-fallback-y="{82-fallback.y}" id="l{ab}" text-anchor="middle" font-weight="bold" pointer-events="none"><tspan x="{x}" class="state-code">{ab}</tspan><tspan x="{x}" class="state-value"></tspan></text>')
+    data=json.dumps(data_rows); pal=json.dumps([to_hex(cmap(i/255)) for i in range(256)])
+    page=(P/'privacy_explorer_template.html').read_text()
+    if policy_docs is not None:
+        source_ui='''<div id="policySources">
+          <h3>Policy documents &amp; sources</h3>
+          <label>Policy level <select id="policyLevel"><option value="all">All levels</option><option value="state">State level</option><option value="district">District level</option></select></label>
+          <p id="sourceCount" aria-live="polite"></p><div id="sourceList"></div>
+          <small>Links open reviewed privacy excerpt PDFs on GitHub, not necessarily complete original policies. Internet access is required to open PDFs.</small>
+        </div>'''
+        source_script=r'''const policyDocs=SOURCE_DATA;
+const policyLevel=document.querySelector('#policyLevel');
+function renderSources(code) {
+  const all=policyDocs[D[code].state] || [];
+  const selected=all.filter(d => policyLevel.value==='all' || d.level===policyLevel.value);
+  const list=document.querySelector('#sourceList');
+  list.replaceChildren();
+  document.querySelector('#sourceCount').textContent=selected.length+' of '+all.length+' reviewed PDF documents';
+  if (!selected.length) {
+    const message=document.createElement('p');
+    message.textContent=all.length ? 'No reviewed PDFs at this policy level.' : 'No usable privacy excerpt was available for this jurisdiction.';
+    list.append(message);
+  }
+  for (const d of selected) {
+    const card=document.createElement('article'), link=document.createElement('a');
+    link.href='https://github.com/ainsleyfreedman01/AIDataLab-Fall2026/blob/main/Privacy%20Passages/'+encodeURIComponent(d.file);
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.textContent=d.file.replace(/_Privacy_Passages\.pdf$/, '').replaceAll('_', ' ');
+    const meta=document.createElement('small');
+    meta.textContent=(d.level==='state' ? 'State level' : 'District level')+' · View privacy excerpt PDF ↗';
+    card.append(link, meta);
+    list.append(card);
+  }
+}
+const originalShow=show;
+show=function(code) { originalShow(code); renderSources(code); };
+policyLevel.addEventListener('change', () => renderSources(s.value));
+'''.replace('SOURCE_DATA',json.dumps(policy_docs))
+        page=page.replace('<div id="detail"></div>', '<div id="detail"></div>'+source_ui)
+        page=page.replace("s.value = 'GA';",source_script+"\ns.value = 'GA';")
     for a,b in [('PATHS',''.join(paths)),('LABELS',''.join(labels)),('DATA',data),('PALETTE',pal),('SMALL',json.dumps(small))]: page=page.replace(a,b)
-    (P/'us_privacy_specificity_interactive.html').write_text(page)
+    target.write_text(page)
 if __name__=='__main__':
     with PdfPages(P/'us_privacy_specificity_report.pdf') as pdf:
         for k,title,maxv,suffix in metrics:
@@ -53,3 +113,5 @@ if __name__=='__main__':
         for subset in [rows[:26],rows[26:]]:
             f,ax=plt.subplots(figsize=(11,8.5)); ax.axis('off'); ax.set_title('State-level data | reviewed privacy excerpts',fontsize=18,color=navy,pad=15); t=ax.table(cellText=[[r['state'],r['reviewed_n'],r['inventory_n'],fmt(val(r,'pct_categories_named'),'pct_categories_named'),fmt(val(r,'mean_named_categories'),'mean_named_categories'),fmt(val(r,'pct_docs_naming_any_pii'),'pct_docs_naming_any_pii')] for r in subset],colLabels=['State / DC','Reviewed','Inventory','Specificity','Mean count','Any PII'],loc='center',cellLoc='left'); t.auto_set_font_size(False);t.set_fontsize(9);t.scale(1,1.4);pdf.savefig(f);plt.close(f)
     interactive()
+    if (P/'us_privacy_specificity_interactive (1).html').exists():
+        interactive('us_privacy_specificity_interactive (1).html')
